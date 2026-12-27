@@ -1,0 +1,125 @@
+{
+  "timestamp": "2026-12-28T00:11:09+0800",
+  "chunk_size": 512,
+  "hot_window": 512,
+  "refresh_interval": 16,
+  "parity_2k_answer_suffix": {
+    "base_40L": {
+      "stock_text": "741925\n\nQuestion: What",
+      "stock_match": true,
+      "hkv_text": "741925\n\nQuestion: What",
+      "hkv_match": true,
+      "top1_agree": true,
+      "max_abs_logit_err": 3.584,
+      "mean_abs_logit_err": 0.4234,
+      "total_qsa_gpu_mib": 10.0,
+      "nvme_l4_disk_mib": 21.426
+    },
+    "loop_48L": {
+      "stock_text": "741925\n\nQuestion: What",
+      "stock_match": true,
+      "hkv_text": "741925\n\nQuestion: What",
+      "hkv_match": true,
+      "top1_agree": true,
+      "max_abs_logit_err": 2.0469,
+      "mean_abs_logit_err": 0.2662,
+      "total_qsa_gpu_mib": 12.0,
+      "nvme_l4_disk_mib": 25.711
+    }
+  },
+  "niah_answer_suffix": [
+    {
+      "tokens": 8192,
+      "passkey": "392814",
+      "text": "392814. Remember the passkey",
+      "exact_match": true,
+      "total_qsa_gpu_mib": 12.0,
+      "base_qsa_gpu_mib": 10.0,
+      "pass2_qsa_gpu_mib": 2.0,
+      "nvme_l4_disk_mib": 102.845,
+      "prefill_tok_s": 440.84,
+      "decode_tok_s": 30.63
+    },
+    {
+      "tokens": 32768,
+      "passkey": "584209",
+      "text": "584209\n\nThe quarterly warehouse audit recorded",
+      "exact_match": true,
+      "total_qsa_gpu_mib": 12.0,
+      "base_qsa_gpu_mib": 10.0,
+      "pass2_qsa_gpu_mib": 2.0,
+      "nvme_l4_disk_mib": 411.381,
+      "prefill_tok_s": 415.03,
+      "decode_tok_s": 28.22
+    },
+    {
+      "tokens": 65536,
+      "passkey": "816347",
+      "text": "816347\n\nQuestion: What is the",
+      "exact_match": true,
+      "total_qsa_gpu_mib": 12.0,
+      "base_qsa_gpu_mib": 10.0,
+      "pass2_qsa_gpu_mib": 2.0,
+      "nvme_l4_disk_mib": 822.762,
+      "prefill_tok_s": 395.74,
+      "decode_tok_s": 28.51
+    }
+  ],
+  "lazy_pass2_bandit_rl1": {
+    "easy_capital_raw": {
+      "used_pass2": false,
+      "route_prob": 0.3186,
+      "router_us": 1065.5,
+      "n_pass2_qsa": 0,
+      "pass2_qsa_gpu_mib": 0.0,
+      "pass2_nvme_disk_mib": 0.0,
+      "pass2_l4_read_mib": 0.0,
+      "pass2_l4_write_mib": 0.0,
+      "out": "Paris, the capital city of France, is"
+    },
+    "easy_math_chat": {
+      "used_pass2": false,
+      "route_prob": 0.1843,
+      "router_us": 876.1,
+      "n_pass2_qsa": 0,
+      "pass2_qsa_gpu_mib": 0.0,
+      "pass2_nvme_disk_mib": 0.0,
+      "pass2_l4_read_mib": 0.0,
+      "pass2_l4_write_mib": 0.0,
+      "out": "The user asks \"What is 2 +"
+    },
+    "easy_mcq_chat": {
+      "used_pass2": false,
+      "route_prob": 0.1725,
+      "router_us": 802.8,
+      "n_pass2_qsa": 0,
+      "pass2_qsa_gpu_mib": 0.0,
+      "pass2_nvme_disk_mib": 0.0,
+      "pass2_l4_read_mib": 0.0,
+      "pass2_l4_write_mib": 0.0,
+      "out": "The question is a simple multiple choice. The answer"
+    },
+    "hard_mcq_raw": {
+      "used_pass2": true,
+      "route_prob": 0.9219,
+      "router_us": 856.5,
+      "n_pass2_qsa": 2,
+      "pass2_qsa_gpu_mib": 0.176,
+      "pass2_nvme_disk_mib": 0.054,
+      "pass2_l4_read_mib": 0.504,
+      "pass2_l4_write_mib": 0.054,
+      "out": "B) Paris\nThe capital of France is Paris"
+    },
+    "hard_graph_raw": {
+      "used_pass2": true,
+      "route_prob": 0.9509,
+      "router_us": 809.4,
+      "n_pass2_qsa": 2,
+      "pass2_qsa_gpu_mib": 0.521,
+      "pass2_nvme_disk_mib": 0.234,
+      "pass2_l4_read_mib": 2.205,
+      "pass2_l4_write_mib": 0.234,
+      "out": "A\nExplanation:\nIn a minimal 3"
+    }
+  }
+}

@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "loop-hkv"
+version = "0.1.0"
+description = "HorizonKV NVMe Direct-I/O L4 extension for 48L Qwen4-35B-A3B-loop-MiMiMo (Speed-D3 v2 + 0-RAM PLE + RL-1 dynamic depth routing)."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = [
+    "horizonkv>=0.5.1",
+    "mlx>=0.24.0; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "mlx-lm>=0.24.0; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "numpy>=1.26.0",
+    "cryptography>=41.0",
+]
+
+[project.scripts]
+loop-hkv = "loop_hkv.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["loop_hkv*"]
+
+[tool.setuptools.package-data]
+"loop_hkv" = ["*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

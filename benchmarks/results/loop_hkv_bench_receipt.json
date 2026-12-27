@@ -1,0 +1,592 @@
+{
+  "timestamp": "2026-12-27T23:58:40+0800",
+  "machine": "arm64",
+  "platform": "macOS-26.6.2-arm64-arm-64bit",
+  "model_dir": "/Volumes/1Tb/projects/qwen4-uncensored-d3/speed_d3_v2/compact_model",
+  "sidecar": "/Volumes/1Tb/projects/qwen4-uncensored-d3/loop_mimimo/hf_assets/mimimo_optB_gate1_48L_v2_mlx_bf16.safetensors",
+  "ple_dir": "/Volumes/1Tb/models/Qwen/Qwen4-35B-A3B-BF16-PLE",
+  "config": {
+    "hot_window": 512,
+    "refresh_interval": 16,
+    "lengths": [
+      8192,
+      32768,
+      65536,
+      131072
+    ],
+    "model_load_s": 4.77,
+    "model_active_gb": 16.131
+  },
+  "test_a_parity_2k": {
+    "tokens": 2048,
+    "passkey": "741925",
+    "exec_order_qsa": [
+      [
+        "base",
+        3,
+        3
+      ],
+      [
+        "base",
+        7,
+        7
+      ],
+      [
+        "base",
+        11,
+        11
+      ],
+      [
+        "base",
+        15,
+        15
+      ],
+      [
+        "base",
+        19,
+        19
+      ],
+      [
+        "base",
+        23,
+        23
+      ],
+      [
+        "pass2",
+        19,
+        43
+      ],
+      [
+        "pass2",
+        23,
+        47
+      ],
+      [
+        "base",
+        27,
+        27
+      ],
+      [
+        "base",
+        31,
+        31
+      ],
+      [
+        "base",
+        35,
+        35
+      ],
+      [
+        "base",
+        39,
+        39
+      ]
+    ],
+    "stock": {
+      "prefill_s": 4.241,
+      "prefill_tok_s": 482.85,
+      "decode": {
+        "gen_tokens": 16,
+        "elapsed_s": 0.535,
+        "decode_tok_s": 28.34,
+        "p50_ms": 29.75,
+        "p99_ms": 100.78
+      },
+      "peak_gb": 18.148,
+      "kv_mib": {
+        "base_qsa_gpu_mib": 50.0,
+        "pass2_qsa_gpu_mib": 10.0,
+        "total_qsa_gpu_mib": 60.0
+      },
+      "top1_id": 22,
+      "text": "741925\n\nWhat is the exact 6-digit secret verification",
+      "exact_match": true
+    },
+    "loop_hkv": {
+      "prefill": {
+        "tokens": 2048,
+        "use_pass2": true,
+        "elapsed_s": 4.239,
+        "prefill_tok_s": 483.09,
+        "offset": 2048,
+        "n_base_qsa": 10,
+        "n_pass2_qsa": 2,
+        "base_qsa_gpu_mib": 10.0,
+        "pass2_qsa_gpu_mib": 2.0,
+        "total_qsa_gpu_mib": 12.0,
+        "gdn_gpu_mib": 73.828,
+        "host_ram_mib": 0.0,
+        "base_nvme_disk_mib": 21.426,
+        "pass2_nvme_disk_mib": 4.285,
+        "nvme_l4_disk_mib": 25.711,
+        "base_l4_read_mib": 30.234,
+        "base_l4_write_mib": 21.426,
+        "pass2_l4_read_mib": 6.047,
+        "pass2_l4_write_mib": 4.285,
+        "l4_read_mib": 36.281,
+        "l4_write_mib": 25.711,
+        "refresh_count": 0,
+        "async_prefetch_hits": 0,
+        "async_prefetch_wait_ms": 0.0
+      },
+      "decode": {
+        "gen_tokens": 16,
+        "elapsed_s": 0.483,
+        "decode_tok_s": 31.26,
+        "p50_ms": 25.02,
+        "p99_ms": 110.83
+      },
+      "peak_gb": 18.748,
+      "top1_id": 271,
+      "text": "What is the exact 6-digit secret verification passkey mentioned in the document",
+      "exact_match": false
+    },
+    "top1_agree": false,
+    "max_abs_logit_err": 5.8125,
+    "mean_abs_logit_err": 0.6995
+  },
+  "test_b_scaling": [
+    {
+      "target_tokens": 8192,
+      "actual_tokens": 8192,
+      "passkey": "392814",
+      "text": "The user is asking for a 6-digit secret verification passkey that they",
+      "needle_exact_match": false,
+      "mlx_active_gb": 16.73,
+      "mlx_peak_gb": 18.238,
+      "prefill": {
+        "tokens": 8192,
+        "use_pass2": true,
+        "elapsed_s": 18.533,
+        "prefill_tok_s": 442.03,
+        "offset": 8192,
+        "n_base_qsa": 10,
+        "n_pass2_qsa": 2,
+        "base_qsa_gpu_mib": 10.0,
+        "pass2_qsa_gpu_mib": 2.0,
+        "total_qsa_gpu_mib": 12.0,
+        "gdn_gpu_mib": 73.828,
+        "host_ram_mib": 0.0,
+        "base_nvme_disk_mib": 85.704,
+        "pass2_nvme_disk_mib": 17.141,
+        "nvme_l4_disk_mib": 102.845,
+        "base_l4_read_mib": 383.43,
+        "base_l4_write_mib": 85.704,
+        "pass2_l4_read_mib": 76.688,
+        "pass2_l4_write_mib": 17.141,
+        "l4_read_mib": 460.117,
+        "l4_write_mib": 102.845,
+        "refresh_count": 0,
+        "async_prefetch_hits": 0,
+        "async_prefetch_wait_ms": 0.0
+      },
+      "decode": {
+        "gen_tokens": 16,
+        "elapsed_s": 0.47,
+        "decode_tok_s": 32.18,
+        "p50_ms": 25.03,
+        "p99_ms": 101.55
+      },
+      "post_decode_cache": {
+        "offset": 8207,
+        "n_base_qsa": 10,
+        "n_pass2_qsa": 2,
+        "base_qsa_gpu_mib": 50.945,
+        "pass2_qsa_gpu_mib": 10.242,
+        "total_qsa_gpu_mib": 61.187,
+        "gdn_gpu_mib": 73.828,
+        "host_ram_mib": 0.001,
+        "base_nvme_disk_mib": 85.729,
+        "pass2_nvme_disk_mib": 17.141,
+        "nvme_l4_disk_mib": 102.87,
+        "base_l4_read_mib": 430.14,
+        "base_l4_write_mib": 85.729,
+        "pass2_l4_read_mib": 86.018,
+        "pass2_l4_write_mib": 17.141,
+        "l4_read_mib": 516.157,
+        "l4_write_mib": 102.87,
+        "refresh_count": 12,
+        "async_prefetch_hits": 0,
+        "async_prefetch_wait_ms": 0.0
+      }
+    },
+    {
+      "target_tokens": 32768,
+      "actual_tokens": 32768,
+      "passkey": "584209",
+      "text": "The user is asking for the secret verification passkey mentioned in the document.",
+      "needle_exact_match": false,
+      "mlx_active_gb": 16.73,
+      "mlx_peak_gb": 18.747,
+      "prefill": {
+        "tokens": 32768,
+        "use_pass2": true,
+        "elapsed_s": 78.694,
+        "prefill_tok_s": 416.4,
+        "offset": 32768,
+        "n_base_qsa": 10,
+        "n_pass2_qsa": 2,
+        "base_qsa_gpu_mib": 10.0,
+        "pass2_qsa_gpu_mib": 2.0,
+        "total_qsa_gpu_mib": 12.0,
+        "gdn_gpu_mib": 73.828,
+        "host_ram_mib": 0.0,
+        "base_nvme_disk_mib": 342.817,
+        "pass2_nvme_disk_mib": 68.563,
+        "nvme_l4_disk_mib": 411.381,
+        "base_l4_read_mib": 5625.687,
+        "base_l4_write_mib": 342.817,
+        "pass2_l4_read_mib": 1127.434,
+        "pass2_l4_write_mib": 68.563,
+        "l4_read_mib": 6753.122,
+        "l4_write_mib": 411.381,
+        "refresh_count": 0,
+        "async_prefetch_hits": 0,
+        "async_prefetch_wait_ms": 0.0
+      },
+      "decode": {
+        "gen_tokens": 16,
+        "elapsed_s": 0.534,
+        "decode_tok_s": 28.28,
+        "p50_ms": 25.31,
+        "p99_ms": 148.31
+      },
+      "post_decode_cache": {
+        "offset": 32783,
+        "n_base_qsa": 10,
+        "n_pass2_qsa": 2,
+        "base_qsa_gpu_mib": 51.179,
+        "pass2_qsa_gpu_mib": 10.32,
+        "total_qsa_gpu_mib": 61.499,
+        "gdn_gpu_mib": 73.828,
+        "host_ram_mib": 0.001,
+        "base_nvme_disk_mib": 342.842,
+        "pass2_nvme_disk_mib": 68.563,
+        "nvme_l4_disk_mib": 411.406,
+        "base_l4_read_mib": 5681.008,
+        "base_l4_write_mib": 342.842,
+        "pass2_l4_read_mib": 1139.678,
+        "pass2_l4_write_mib": 68.563,
+        "l4_read_mib": 6820.686,
+        "l4_write_mib": 411.406,
+        "refresh_count": 12,
+        "async_prefetch_hits": 0,
+        "async_prefetch_wait_ms": 0.0
+      }
+    },
+    {
+      "target_tokens": 65536,
+      "actual_tokens": 65536,
+      "passkey": "816347",
+      "text": "What is the exact 6-digit secret verification passkey mentioned in the document",
+      "needle_exact_match": false,
+      "mlx_active_gb": 16.73,
+      "mlx_peak_gb": 18.747,
+      "prefill": {
+        "tokens": 65536,
+        "use_pass2": true,
+        "elapsed_s": 165.37,
+        "prefill_tok_s": 396.3,
+        "offset": 65536,
+        "n_base_qsa": 10,
+        "n_pass2_qsa": 2,
+        "base_qsa_gpu_mib": 10.0,
+        "pass2_qsa_gpu_mib": 2.0,
+        "total_qsa_gpu_mib": 12.0,
+        "gdn_gpu_mib": 73.828,
+        "host_ram_mib": 0.0,
+        "base_nvme_disk_mib": 685.635,
+        "pass2_nvme_disk_mib": 137.127,
+        "nvme_l4_disk_mib": 822.762,
+        "base_l4_read_mib": 21675.684,
+        "base_l4_write_mib": 685.635,
+        "pass2_l4_read_mib": 4037.505,
+        "pass2_l4_write_mib": 137.127,
+        "l4_read_mib": 25713.189,
+        "l4_write_mib": 822.762,
+        "refresh_count": 0,
+        "async_prefetch_hits": 0,
+        "async_prefetch_wait_ms": 0.0
+      },
+      "decode": {
+        "gen_tokens": 16,
+        "elapsed_s": 0.521,
+        "decode_tok_s": 29.01,
+        "p50_ms": 25.3,
+        "p99_ms": 141.32
+      },
+      "post_decode_cache": {
+        "offset": 65551,
+        "n_base_qsa": 10,
+        "n_pass2_qsa": 2,
+        "base_qsa_gpu_mib": 51.226,
+        "pass2_qsa_gpu_mib": 10.296,
+        "total_qsa_gpu_mib": 61.522,
+        "gdn_gpu_mib": 73.828,
+        "host_ram_mib": 0.001,
+        "base_nvme_disk_mib": 685.66,
+        "pass2_nvme_disk_mib": 137.127,
+        "nvme_l4_disk_mib": 822.787,
+        "base_l4_read_mib": 21747.214,
+        "base_l4_write_mib": 685.66,
+        "pass2_l4_read_mib": 4052.792,
+        "pass2_l4_write_mib": 137.127,
+        "l4_read_mib": 25800.005,
+        "l4_write_mib": 822.787,
+        "refresh_count": 12,
+        "async_prefetch_hits": 0,
+        "async_prefetch_wait_ms": 0.0
+      }
+    },
+    {
+      "target_tokens": 131072,
+      "actual_tokens": 131072,
+      "passkey": "249518",
+      "text": "249518\nThe quarterly warehouse audit recorded steady pallet throughput",
+      "needle_exact_match": true,
+      "mlx_active_gb": 16.73,
+      "mlx_peak_gb": 18.853,
+      "prefill": {
+        "tokens": 131072,
+        "use_pass2": true,
+        "elapsed_s": 362.072,
+        "prefill_tok_s": 362.01,
+        "offset": 131072,
+        "n_base_qsa": 10,
+        "n_pass2_qsa": 2,
+        "base_qsa_gpu_mib": 10.0,
+        "pass2_qsa_gpu_mib": 2.0,
+        "total_qsa_gpu_mib": 12.0,
+        "gdn_gpu_mib": 73.828,
+        "host_ram_mib": 0.0,
+        "base_nvme_disk_mib": 1371.27,
+        "pass2_nvme_disk_mib": 274.254,
+        "nvme_l4_disk_mib": 1645.523,
+        "base_l4_read_mib": 78912.706,
+        "base_l4_write_mib": 1371.27,
+        "pass2_l4_read_mib": 14047.319,
+        "pass2_l4_write_mib": 274.254,
+        "l4_read_mib": 92960.025,
+        "l4_write_mib": 1645.523,
+        "refresh_count": 0,
+        "async_prefetch_hits": 0,
+        "async_prefetch_wait_ms": 0.0
+      },
+      "decode": {
+        "gen_tokens": 16,
+        "elapsed_s": 0.612,
+        "decode_tok_s": 24.66,
+        "p50_ms": 25.26,
+        "p99_ms": 221.32
+      },
+      "post_decode_cache": {
+        "offset": 131087,
+        "n_base_qsa": 10,
+        "n_pass2_qsa": 2,
+        "base_qsa_gpu_mib": 51.085,
+        "pass2_qsa_gpu_mib": 10.32,
+        "total_qsa_gpu_mib": 61.405,
+        "gdn_gpu_mib": 73.828,
+        "host_ram_mib": 0.001,
+        "base_nvme_disk_mib": 1371.295,
+        "pass2_nvme_disk_mib": 274.254,
+        "nvme_l4_disk_mib": 1645.549,
+        "base_l4_read_mib": 78978.982,
+        "base_l4_write_mib": 1371.295,
+        "pass2_l4_read_mib": 14062.427,
+        "pass2_l4_write_mib": 274.254,
+        "l4_read_mib": 93041.409,
+        "l4_write_mib": 1645.549,
+        "refresh_count": 12,
+        "async_prefetch_hits": 0,
+        "async_prefetch_wait_ms": 0.0
+      }
+    }
+  ],
+  "test_c_encrypted_resume_32k": {
+    "tokens": 32768,
+    "passkey": "584209",
+    "cold_prefill_s": 78.694,
+    "save_s": 0.42,
+    "load_s": 0.074,
+    "resume_vs_cold_speedup_x": 1065.5,
+    "resume_1tok_plus_decode_s": 0.488,
+    "text": "584209\nThe user is asking for the 6-digit",
+    "needle_exact_match": true,
+    "loop_meta": {
+      "format": "loop_hkv_session",
+      "version": 1,
+      "model_id": "Qwen4-35B-A3B-loop-MiMiMo-SpeedD3-v2",
+      "n_base": 40,
+      "core_start": 16,
+      "core_end": 24,
+      "n_slots_saved": 48,
+      "pass2_saved": true,
+      "mode": "t2"
+    },
+    "restaggered_phases": [
+      {
+        "slot": 3,
+        "flush_phase": 0,
+        "refresh_phase": 0
+      },
+      {
+        "slot": 7,
+        "flush_phase": 1,
+        "refresh_phase": 1
+      },
+      {
+        "slot": 11,
+        "flush_phase": 2,
+        "refresh_phase": 2
+      },
+      {
+        "slot": 15,
+        "flush_phase": 3,
+        "refresh_phase": 4
+      },
+      {
+        "slot": 19,
+        "flush_phase": 4,
+        "refresh_phase": 5
+      },
+      {
+        "slot": 23,
+        "flush_phase": 5,
+        "refresh_phase": 6
+      },
+      {
+        "slot": 43,
+        "flush_phase": 6,
+        "refresh_phase": 8
+      },
+      {
+        "slot": 47,
+        "flush_phase": 7,
+        "refresh_phase": 9
+      },
+      {
+        "slot": 27,
+        "flush_phase": 8,
+        "refresh_phase": 10
+      },
+      {
+        "slot": 31,
+        "flush_phase": 9,
+        "refresh_phase": 12
+      },
+      {
+        "slot": 35,
+        "flush_phase": 10,
+        "refresh_phase": 13
+      },
+      {
+        "slot": 39,
+        "flush_phase": 11,
+        "refresh_phase": 14
+      }
+    ],
+    "crypto_shred_verified": true,
+    "decode": {
+      "gen_tokens": 16,
+      "elapsed_s": 0.389,
+      "decode_tok_s": 38.84,
+      "p50_ms": 25.43,
+      "p99_ms": 27.61
+    }
+  },
+  "test_d_bandit_lazy_pass2": {
+    "easy_bandit_rl1": {
+      "prompt_tokens": 6,
+      "routing": {
+        "routing_mode": "bandit_rl1",
+        "used_pass2": true,
+        "route_prob": 0.969,
+        "router_us": 1342.6
+      },
+      "text": "__________.\nA. Paris B. Marseilles",
+      "pass2_qsa_gpu_mib": 0.124,
+      "pass2_nvme_disk_mib": 0.008,
+      "pass2_l4_read_mib": 0.094,
+      "pass2_l4_write_mib": 0.008,
+      "base_qsa_gpu_mib": 0.565,
+      "n_pass2_qsa": 2,
+      "decode": {
+        "gen_tokens": 12,
+        "elapsed_s": 0.271,
+        "decode_tok_s": 41.01,
+        "p50_ms": 24.17,
+        "p99_ms": 24.99
+      }
+    },
+    "hard_bandit_rl1": {
+      "prompt_tokens": 113,
+      "routing": {
+        "routing_mode": "bandit_rl1",
+        "used_pass2": true,
+        "route_prob": 0.9509,
+        "router_us": 833.3
+      },
+      "text": "A\nExplanation:\nIn a minimal 3-coloring",
+      "pass2_qsa_gpu_mib": 0.537,
+      "pass2_nvme_disk_mib": 0.234,
+      "pass2_l4_read_mib": 2.646,
+      "pass2_l4_write_mib": 0.234,
+      "base_qsa_gpu_mib": 2.686,
+      "n_pass2_qsa": 2,
+      "decode": {
+        "gen_tokens": 12,
+        "elapsed_s": 0.267,
+        "decode_tok_s": 41.48,
+        "p50_ms": 24.01,
+        "p99_ms": 24.53
+      }
+    },
+    "easy_bandit_margin": {
+      "prompt_tokens": 6,
+      "routing": {
+        "routing_mode": "bandit_margin",
+        "used_pass2": true,
+        "route_prob": 0.8899,
+        "router_us": 620.9
+      },
+      "text": "__________.\nA. Paris B. Marseilles",
+      "pass2_qsa_gpu_mib": 0.124,
+      "pass2_nvme_disk_mib": 0.008,
+      "pass2_l4_read_mib": 0.094,
+      "pass2_l4_write_mib": 0.008,
+      "base_qsa_gpu_mib": 0.565,
+      "n_pass2_qsa": 2,
+      "decode": {
+        "gen_tokens": 12,
+        "elapsed_s": 0.264,
+        "decode_tok_s": 41.98,
+        "p50_ms": 23.68,
+        "p99_ms": 24.56
+      }
+    },
+    "hard_bandit_margin": {
+      "prompt_tokens": 113,
+      "routing": {
+        "routing_mode": "bandit_margin",
+        "used_pass2": true,
+        "route_prob": 0.9624,
+        "router_us": 670.5
+      },
+      "text": "A\nExplanation:\nIn a minimal 3-coloring",
+      "pass2_qsa_gpu_mib": 0.537,
+      "pass2_nvme_disk_mib": 0.234,
+      "pass2_l4_read_mib": 2.646,
+      "pass2_l4_write_mib": 0.234,
+      "base_qsa_gpu_mib": 2.686,
+      "n_pass2_qsa": 2,
+      "decode": {
+        "gen_tokens": 12,
+        "elapsed_s": 0.268,
+        "decode_tok_s": 41.46,
+        "p50_ms": 24.09,
+        "p99_ms": 24.34
+      }
+    }
+  }
+}

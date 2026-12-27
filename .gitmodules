@@ -1,0 +1,3 @@
+[submodule "third_party/HKV"]
+	path = third_party/HKV
+	url = https://github.com/ashhart/HKV.git
