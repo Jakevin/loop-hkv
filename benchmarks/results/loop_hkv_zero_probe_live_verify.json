@@ -1,0 +1,97 @@
+{
+  "timestamp": "2026-12-28T00:55:14+0800",
+  "model_load_s": 0.74,
+  "chat_template_note": "Calibrated with enable_thinking=False (non-thinking assistant prompt).",
+  "router": "ZeroProbe24DRouter (L23 exit, zero double-tail)",
+  "calibration_feature_parity": [
+    {
+      "id": "gsm8k_000",
+      "cos_h": 1.0,
+      "max_re_diff": 0.0,
+      "p02_live": 0.1347,
+      "p02_cal": 0.1347
+    },
+    {
+      "id": "gsm8k_001",
+      "cos_h": 1.0,
+      "max_re_diff": 0.0,
+      "p02_live": 0.2211,
+      "p02_cal": 0.2211
+    },
+    {
+      "id": "gsm8k_002",
+      "cos_h": 1.0,
+      "max_re_diff": 0.0,
+      "p02_live": 0.6054,
+      "p02_cal": 0.6055
+    },
+    {
+      "id": "gsm8k_003",
+      "cos_h": 1.0,
+      "max_re_diff": 0.0,
+      "p02_live": 0.2961,
+      "p02_cal": 0.2961
+    },
+    {
+      "id": "gsm8k_004",
+      "cos_h": 1.0,
+      "max_re_diff": 0.0,
+      "p02_live": 0.817,
+      "p02_cal": 0.817
+    }
+  ],
+  "live_loop_hkv_lam_0_02": [
+    {
+      "label": "easy_capital",
+      "prompt_tokens": 37,
+      "router_type": "zero_probe_24d",
+      "router_policy": "0.02",
+      "used_pass2": false,
+      "route_prob": 0.1367,
+      "router_us": 758.3,
+      "n_pass2_qsa": 0,
+      "pass2_qsa_gpu_mib": 0.0,
+      "pass2_nvme_disk_mib": 0.0,
+      "out": "Paris"
+    },
+    {
+      "label": "gsm8k_000",
+      "prompt_tokens": 112,
+      "router_type": "zero_probe_24d",
+      "router_policy": "0.02",
+      "used_pass2": false,
+      "route_prob": 0.1362,
+      "router_us": 761.9,
+      "n_pass2_qsa": 0,
+      "pass2_qsa_gpu_mib": 0.0,
+      "pass2_nvme_disk_mib": 0.0,
+      "out": "To solve this problem, we need to determine how many eggs are left to sell and t"
+    },
+    {
+      "label": "gsm8k_002",
+      "prompt_tokens": 104,
+      "router_type": "zero_probe_24d",
+      "router_policy": "0.02",
+      "used_pass2": true,
+      "route_prob": 0.6597,
+      "router_us": 759.3,
+      "n_pass2_qsa": 2,
+      "pass2_qsa_gpu_mib": 0.564,
+      "pass2_nvme_disk_mib": 0.217,
+      "out": "Josh bought the house for $80,000 and spent $50,00"
+    },
+    {
+      "label": "gsm8k_004",
+      "prompt_tokens": 158,
+      "router_type": "zero_probe_24d",
+      "router_policy": "0.02",
+      "used_pass2": true,
+      "route_prob": 0.8097,
+      "router_us": 774.4,
+      "n_pass2_qsa": 2,
+      "pass2_qsa_gpu_mib": 0.784,
+      "pass2_nvme_disk_mib": 0.326,
+      "out": "Wendi has 20 chickens, and each chicken needs 3 cups of feed per day."
+    }
+  ]
+}

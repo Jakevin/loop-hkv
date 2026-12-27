@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 import struct
 import time
-from typing import Any
+from typing import Any, Optional
 
 import mlx.core as mx
 import mlx.nn as nn
@@ -24,7 +24,9 @@ from mlx_lm.models.qwen4_exp.layers import (
     _nth_prime_after,
 )
 
-DEFAULT_PLE_BF16_DIR = Path("/Volumes/1Tb/models/Qwen/Qwen4-35B-A3B-BF16-PLE")
+DEFAULT_PLE_BF16_DIR: Optional[Path] = (
+    Path(os.environ["LOOP_HKV_PLE_DIR"]) if os.environ.get("LOOP_HKV_PLE_DIR") else None
+)
 VALID_IO_MODES = ("pread_cached", "pread_nocache", "pread16_cached", "pread16_nocache")
 
 
@@ -38,11 +40,13 @@ class StreamingNGramEmbedding(nn.Module):
         args: TextArgs,
         *,
         ple_layer_index: int = 0,
-        ple_bf16_dir: Path | str = DEFAULT_PLE_BF16_DIR,
+        ple_bf16_dir: Optional[Path | str] = DEFAULT_PLE_BF16_DIR,
         io_mode: str = "pread16_cached",
         cache_mb: int = 0,
     ):
         super().__init__()
+        if ple_bf16_dir is None:
+            raise ValueError("ple_bf16_dir is required (pass explicitly or set LOOP_HKV_PLE_DIR).")
         if io_mode not in VALID_IO_MODES:
             raise ValueError(f"Unsupported io_mode={io_mode!r}; expected one of {VALID_IO_MODES}")
 

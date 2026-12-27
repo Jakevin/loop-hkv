@@ -3,6 +3,7 @@ HorizonKV-safe CacheList/HorizonQwen4LayerCache mask handling and split Pass-1/P
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any, Iterator, Optional
 
@@ -22,13 +23,14 @@ from mlx_lm.models.qwen4_exp.layers import (
 from loop_hkv.load_v2 import DEFAULT_COMPACT_MODEL, load_speed_d3_v2_p0
 from loop_hkv.ple_stream import DEFAULT_PLE_BF16_DIR
 
-DEFAULT_SIDECAR_V2 = Path(
-    "/Volumes/1Tb/projects/qwen4-uncensored-d3/loop_mimimo/hf_assets/mimimo_optB_gate1_48L_v2_mlx_bf16.safetensors"
-)
-DEFAULT_SIDECAR_V2_UNC = Path(
-    "/Volumes/1Tb/projects/qwen4-uncensored-d3/loop_mimimo/hf_assets/mimimo_optB_gate1_48L_v2_unc_mlx_bf16.safetensors"
-)
-DEFAULT_MODEL_UNC = Path("/Volumes/1Tb/projects/qwen4-uncensored-d3/speed_d3_v2/compact_model_uncensored")
+def _env_path(name: str) -> Optional[Path]:
+    val = os.environ.get(name)
+    return Path(val) if val else None
+
+
+DEFAULT_SIDECAR_V2: Optional[Path] = _env_path("LOOP_HKV_SIDECAR_PATH")
+DEFAULT_SIDECAR_V2_UNC: Optional[Path] = _env_path("LOOP_HKV_SIDECAR_UNC_PATH")
+DEFAULT_MODEL_UNC: Optional[Path] = _env_path("LOOP_HKV_MODEL_UNC_DIR")
 
 
 def _rms(x: mx.array, eps: float = 1e-6) -> mx.array:
@@ -225,18 +227,73 @@ class LoopMiMiMoModel(nn.Module):
     def _run_base_layer(self, lid: int, h: mx.array, mask: Any, conv_mask: Any, cache: Any, inputs: mx.array) -> mx.array:
         return self.base_model.model.layers[lid](h, mask=mask, conv_mask=conv_mask, cache=cache, ids=inputs)
 
+    def _top8_router_entropy(self, lid: int, h: mx.array) -> mx.array:
+        """Compute last-token top-8 MoE router entropy strictly BEFORE executing layer `lid`."""
+        lyr = self.base_model.model.layers[lid]
+        x_mlp, _ = lyr.mlp_hyper_connection(h[:, -1:, :])
+        r_logits = lyr.mlp.gate(x_mlp.astype(mx.float32))[0, 0]
+        k = min(8, int(r_logits.shape[-1]))
+        vals = mx.topk(r_logits, k)
+        p = mx.softmax(vals, axis=-1)
+        return -mx.sum(p * mx.log(mx.maximum(p, 1e-12)))
+
+    def extract_p1_mean_hidden(self, p1_exit: mx.array) -> mx.array:
+        """Extract 1D float32 mean hidden state `[hidden_size]` across Hyper-Connection streams at last token."""
+        inner = self.base_model.model
+        hc = int(inner.hc)
+        d = int(self.args.text.hidden_size)
+        return p1_exit[0, -1, :].reshape(hc, d).astype(mx.float32).mean(axis=0)
+
+    def _check_pass2_offset_alignment(
+        self,
+        seq_len: int,
+        base_cache: list[Any],
+        p2_cache: list[Any],
+    ) -> None:
+        """Guard against silent RoPE corruption if Pass-2 cache offset disagrees with Base QSA cache offset."""
+        base_off: Optional[int] = None
+        for c in base_cache:
+            ac = _unwrap_attn_cache_for_mask(c)
+            if ac is not None and hasattr(ac, "offset"):
+                base_off = int(ac.offset)
+                break
+        if base_off is None:
+            return
+        expected_p2_off = base_off - int(seq_len)
+        for c in p2_cache:
+            ac = _unwrap_attn_cache_for_mask(c)
+            if ac is not None and hasattr(ac, "offset"):
+                p2_off = int(ac.offset)
+                if p2_off != expected_p2_off:
+                    raise ValueError(
+                        f"Pass-2 cache offset ({p2_off}) is misaligned with Base QSA cache offset "
+                        f"({expected_p2_off} before chunk S={seq_len}); rebuild cache or run full T2 catch-up."
+                    )
+                break
+
     def forward_pass1_to_exit(
         self,
         inputs: mx.array,
         base_cache: list[Any],
-    ) -> tuple[mx.array, Any, Any]:
-        """Run stem + Pass-1 (`L0..core_end-1`) once; returns `(p1_exit, mask, conv_mask)`."""
+        *,
+        return_router_ents: bool = False,
+    ) -> tuple[Any, ...]:
+        """Run stem + Pass-1 (`L0..core_end-1`) once.
+
+        Returns `(p1_exit, mask, conv_mask)` by default, or
+        `(p1_exit, mask, conv_mask, router_ents)` when `return_router_ents=True`.
+        """
         inner = self.base_model.model
         h = inner.embed_tokens(inputs)
         mask, conv_mask = self._compute_masks(h, base_cache)
         h = mx.tile(h, (1, 1, inner.hc))
+        router_ents: list[mx.array] = []
         for lid in range(self.core_end):
+            if return_router_ents and lid >= self.core_start:
+                router_ents.append(self._top8_router_entropy(lid, h))
             h = self._run_base_layer(lid, h, mask, conv_mask, base_cache[lid], inputs)
+        if return_router_ents:
+            return h, mask, conv_mask, router_ents
         return h, mask, conv_mask
 
     def forward_tail(
@@ -267,6 +324,8 @@ class LoopMiMiMoModel(nn.Module):
         if not use_pass2:
             self.last_mean_gate = 0.0
             return self.forward_tail(inputs, p1_exit, base_cache, mask, conv_mask)
+
+        self._check_pass2_offset_alignment(int(inputs.shape[1]), base_cache, p2_cache)
 
         layers = self.base_model.model.layers
         h2 = p1_exit
@@ -339,9 +398,9 @@ def iter_all_qsa_layers(model: LoopMiMiMoModel) -> Iterator[tuple[str, int, int,
 
 
 def load_loop_model(
-    model_dir: Path | str = DEFAULT_COMPACT_MODEL,
-    sidecar_path: Path | str = DEFAULT_SIDECAR_V2,
-    ple_bf16_dir: Path | str = DEFAULT_PLE_BF16_DIR,
+    model_dir: Optional[Path | str] = DEFAULT_COMPACT_MODEL,
+    sidecar_path: Optional[Path | str] = DEFAULT_SIDECAR_V2,
+    ple_bf16_dir: Optional[Path | str] = DEFAULT_PLE_BF16_DIR,
     *,
     io_mode: str = "pread16_cached",
     cache_mb: int = 0,
@@ -349,6 +408,23 @@ def load_loop_model(
     num_passes: int = 2,
 ) -> tuple[LoopMiMiMoModel, dict[str, Any], Any]:
     """Load 48L Speed-D3 v2 MLX backbone with 0-RAM SSD-streaming BF16 PLE + Pass-2 sidecar."""
+    missing = [
+        (flag, env)
+        for val, flag, env in (
+            (model_dir, "model_dir", "LOOP_HKV_MODEL_DIR"),
+            (sidecar_path, "sidecar_path", "LOOP_HKV_SIDECAR_PATH"),
+            (ple_bf16_dir, "ple_bf16_dir", "LOOP_HKV_PLE_DIR"),
+        )
+        if val is None
+    ]
+    if missing:
+        msg = ", ".join(f"{f} (env {e})" for f, e in missing)
+        raise ValueError(f"Missing required model path(s): {msg}. Pass them explicitly or set the env vars.")
+    for val, flag in ((model_dir, "model_dir"), (sidecar_path, "sidecar_path"), (ple_bf16_dir, "ple_bf16_dir")):
+        p = Path(val)
+        if not p.exists():
+            raise FileNotFoundError(f"{flag} does not exist: {p}")
+
     base_model, config, stream_ple = load_speed_d3_v2_p0(
         model_dir=model_dir,
         ple_bf16_dir=ple_bf16_dir,

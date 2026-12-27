@@ -4,7 +4,9 @@ skipping all 48 quantized 20B PLE keys and substituting StreamingNGramEmbedding.
 """
 import gc
 import json
+import os
 from pathlib import Path
+from typing import Optional
 
 import mlx.core as mx
 import mlx.nn as nn
@@ -15,8 +17,12 @@ import numpy as np
 
 from loop_hkv.ple_stream import DEFAULT_PLE_BF16_DIR, StreamingNGramEmbedding
 
-DEFAULT_BALANCED_MODEL = Path("/Volumes/1Tb/projects/qwen4-uncensored-d3/speedup/outputs/Qwen4-35B-A3B-SpeedD3-Balanced-MLX")
-DEFAULT_COMPACT_MODEL = Path("/Volumes/1Tb/projects/qwen4-uncensored-d3/speed_d3_v2/compact_model")
+DEFAULT_BALANCED_MODEL: Optional[Path] = (
+    Path(os.environ["LOOP_HKV_BALANCED_MODEL_DIR"]) if os.environ.get("LOOP_HKV_BALANCED_MODEL_DIR") else None
+)
+DEFAULT_COMPACT_MODEL: Optional[Path] = (
+    Path(os.environ["LOOP_HKV_MODEL_DIR"]) if os.environ.get("LOOP_HKV_MODEL_DIR") else None
+)
 
 
 def rademacher_sign(shape: tuple[int, ...], seed: int) -> mx.array:
@@ -61,13 +67,17 @@ class RHTSwitchGLU(nn.Module):
 
 
 def load_speed_d3_v2_p0(
-    model_dir: Path | str = DEFAULT_BALANCED_MODEL,
-    ple_bf16_dir: Path | str = DEFAULT_PLE_BF16_DIR,
+    model_dir: Optional[Path | str] = DEFAULT_BALANCED_MODEL,
+    ple_bf16_dir: Optional[Path | str] = DEFAULT_PLE_BF16_DIR,
     *,
     io_mode: str = "pread16_cached",
     cache_mb: int = 0,
 ) -> tuple[Model, dict, StreamingNGramEmbedding]:
     """Load SpeedD3-Balanced backbone with 0-RAM SSD-streaming BF16 PLE."""
+    if model_dir is None:
+        raise ValueError("model_dir is required (pass explicitly or set LOOP_HKV_MODEL_DIR).")
+    if ple_bf16_dir is None:
+        raise ValueError("ple_bf16_dir is required (pass explicitly or set LOOP_HKV_PLE_DIR).")
     model_path = Path(model_dir)
     config = json.loads((model_path / "config.json").read_text(encoding="utf-8"))
     model_args = ModelArgs.from_dict(config)

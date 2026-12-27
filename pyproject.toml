@@ -1,20 +1,22 @@
 [build-system]
-requires = ["setuptools>=68.0"]
+requires = ["setuptools>=77.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "loop-hkv"
-version = "0.1.0"
-description = "HorizonKV NVMe Direct-I/O L4 extension for 48L Qwen4-35B-A3B-loop-MiMiMo (Speed-D3 v2 + 0-RAM PLE + RL-1 dynamic depth routing)."
+version = "0.1.1"
+description = "HorizonKV NVMe Direct-I/O L4 extension for 48L Qwen4-35B-A3B-loop-MiMiMo (Speed-D3 v2 + 0-RAM PLE + Zero-Probe 24D dynamic depth routing)."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
+# Note: `horizonkv` is NOT on PyPI; install it from the `third_party/HKV` submodule first:
+#   pip install --no-deps -e third_party/HKV
 dependencies = [
-    "horizonkv>=0.5.1",
-    "mlx>=0.24.0; sys_platform == 'darwin' and platform_machine == 'arm64'",
-    "mlx-lm>=0.24.0; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "mlx>=0.32.0; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "mlx-lm>=0.32.3.dev0; sys_platform == 'darwin' and platform_machine == 'arm64'",
     "numpy>=1.26.0",
     "cryptography>=41.0",
+    "transformers>=4.46.0",
 ]
 
 [project.scripts]
@@ -25,7 +27,7 @@ where = ["."]
 include = ["loop_hkv*"]
 
 [tool.setuptools.package-data]
-"loop_hkv" = ["*.json"]
+"loop_hkv" = ["*.json", "*.npz"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

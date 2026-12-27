@@ -4,6 +4,11 @@ Covers:
   1. Unified execution-order staggered phasing + stock KVCache vs Loop-HKV parity.
   2. Plaintext AND AES-256-GCM encrypted save/load round-trip (bit-identical logits + crypto-shredding).
   3. Lazy Pass-2 allocation + T1-only mode guarantees 0 B Pass-2 GPU KV and 0 B Pass-2 NVMe I/O.
+  4. Zero-Probe 24D L23 routing (T1 0 B Pass-2, T2 single-tail zero-double-compute).
+  5. `bandit_mc` 4-way candidate_ids enforcement + execution.
+  6. Long-context multi-chunk T2 catch-up path.
+  7. Pass-2 / Base QSA offset mismatch guard.
+  8. Fail-closed `lazy_pass2=True` + `encrypt_l4=True` guard + CLI safe flag helper.
 """
 from __future__ import annotations
 
@@ -14,23 +19,23 @@ from types import SimpleNamespace
 
 import mlx.core as mx
 import mlx.nn as nn
-import numpy as np
 import pytest
 from horizonkv.crypto import L4ShreddedError, generate_l4_key
 from mlx_lm.models.cache import ArraysCache, CacheList, KVCache
 from mlx_lm.models.qwen4_exp.layers import Attention
-from palimpsest.mlx_x0.qwen4_hkv import HorizonQwen4Attention, HorizonQwen4LayerCache
+from palimpsest.mlx_x0.qwen4_hkv import HorizonQwen4LayerCache
 
 from loop_hkv import (
     LoopMiMiMoModel,
     attach_loop_hkv,
     close_loop_cache,
+    generate_loop_hkv,
     iter_all_qsa_layers,
     load_loop_session,
-    loop_cache_stats,
     prefill_loop_hkv,
     save_loop_session,
 )
+from loop_hkv.cli import resolve_cli_lazy_pass2
 
 
 class _DummyTextArgs:
@@ -54,7 +59,7 @@ class _DummyTextArgs:
         self.tie_word_embeddings = True
         self.max_position_embeddings = 8192
         self.layer_types = ["linear_attention", "full_attention", "linear_attention", "full_attention"]
-        self.num_experts = 4
+        self.num_experts = 8
         self.num_experts_per_tok = 2
         self.shared_expert_intermediate_size = 32
         self.hc_count = 1
@@ -68,12 +73,25 @@ class _DummyTextArgs:
         self.rope_parameters = {"rope_theta": 10000.0, "partial_rotary_factor": 1.0}
 
 
+class _DummyMLP(nn.Module):
+    def __init__(self, args: _DummyTextArgs):
+        super().__init__()
+        self.gate = nn.Linear(args.hidden_size, args.num_experts, bias=False)
+
+
+class _DummyHC(nn.Module):
+    def __call__(self, h: mx.array):
+        return h, None
+
+
 class _SynthQSALayer(nn.Module):
     def __init__(self, args: _DummyTextArgs):
         super().__init__()
         self.layer_type = "full_attention"
         self.self_attn = Attention(args)
         self.norm = nn.RMSNorm(args.hidden_size, eps=args.rms_norm_eps)
+        self.mlp_hyper_connection = _DummyHC()
+        self.mlp = _DummyMLP(args)
         self.ple = None
 
     def __call__(self, h, mask=None, conv_mask=None, cache=None, ids=None):
@@ -97,6 +115,8 @@ class _SynthLinLayer(nn.Module):
         self.layer_type = "linear_attention"
         self.proj = nn.Linear(args.hidden_size, args.hidden_size, bias=False)
         self.norm = nn.RMSNorm(args.hidden_size, eps=args.rms_norm_eps)
+        self.mlp_hyper_connection = _DummyHC()
+        self.mlp = _DummyMLP(args)
         self.ple = None
 
     def __call__(self, h, mask=None, conv_mask=None, cache=None, ids=None):
@@ -162,11 +182,28 @@ def _make_synth_model() -> LoopMiMiMoModel:
     mx.random.seed(7)
     args = _DummyTextArgs()
     base = _SynthBase(args)
-    # Loop span [0, 2): base L0 (lin), base L1 (QSA) -> pass2 L0 (lin, slot 4), pass2 L1 (QSA, slot 5) -> base L2 (lin), base L3 (QSA)
     p2 = [_SynthPass2Lin(args), _SynthPass2QSA(args)]
     m = LoopMiMiMoModel(base, core_start=0, core_end=2, pass2_layers=p2, fixed_gate_one=True)
     mx.eval(m.parameters())
     return m
+
+
+# Make generate_loop_hkv accept our stub via isinstance check by subclassing ZeroProbe24DRouter
+from loop_hkv.router import ZeroProbe24DRouter  # noqa: E402
+
+
+class _FakeZP(ZeroProbe24DRouter):
+    def __init__(self, decision: bool, prob: float):
+        self.lam = "0.02"
+        self._decision = decision
+        self._prob = prob
+        self.calls = 0
+
+    def should_loop(self, hidden_p1_mean, router_ents, threshold=0.5):
+        self.calls += 1
+        assert len(hidden_p1_mean) == 64
+        assert len(router_ents) == 2
+        return self._decision, self._prob
 
 
 def test_execution_order_phasing_and_stock_parity():
@@ -175,19 +212,16 @@ def test_execution_order_phasing_and_stock_parity():
         model = _make_synth_model()
         seq = [int(i % 100) + 1 for i in range(600)]
 
-        # 1. Stock reference
         stock_cache = model.make_stock_cache()
         stock_logits = model.forward_all(mx.array([seq], dtype=mx.int32), cache=stock_cache, use_pass2=True)[0, -1, :]
         mx.eval(stock_logits)
 
-        # 2. Attach Loop-HKV
         attach_loop_hkv(model, nvme_dir=tmp, hot_window=128, refresh_interval=12, async_prefetch=True)
         info = model._loop_hkv_info
         assert info["patched_base_qsa"] == 2
         assert info["patched_pass2_qsa"] == 1
         assert info["patched_total_qsa"] == 3
 
-        # True execution order MUST be: base L1 (slot 1) -> pass2 L1 (slot 5) -> base L3 (slot 3)!
         exec_slots = [slot for (_, _, slot, _) in iter_all_qsa_layers(model)]
         assert exec_slots == [1, 5, 3]
 
@@ -230,7 +264,6 @@ def test_save_load_session_roundtrip(encrypted: bool):
         caches = model.make_cache()
         prefill_loop_hkv(model, seq, caches, chunk_size=128, use_pass2=True)
 
-        # Decode reference token BEFORE save
         nxt_in = mx.array([[42]], dtype=mx.int32)
         save_loop_session(
             caches,
@@ -245,7 +278,6 @@ def test_save_load_session_roundtrip(encrypted: bool):
         mx.eval(ref_logits)
         close_loop_cache(caches)
 
-        # Reload immutably and verify execution-order phasing + bit-exact logits!
         reloaded, lmeta = load_loop_session(
             sess_dir,
             expected_model_id="synth-loop",
@@ -262,7 +294,6 @@ def test_save_load_session_roundtrip(encrypted: bool):
         assert max_diff == 0.0, f"Reloaded logits differed by {max_diff}"
 
         if encrypted:
-            # Verify crypto-shredding after close
             sc = next(c._session_cipher for c in reloaded if isinstance(c, HorizonQwen4LayerCache))
             close_loop_cache(reloaded)
             with pytest.raises(L4ShreddedError):
@@ -292,3 +323,92 @@ def test_lazy_pass2_t1_zero_io():
         close_loop_cache(caches)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+@pytest.mark.parametrize("decision", [False, True])
+def test_generate_zero_probe_single_and_multichunk(decision: bool):
+    tmp = Path(tempfile.mkdtemp(prefix=f"test_lhkv_zp_{decision}_"))
+    try:
+        model = _make_synth_model()
+        attach_loop_hkv(model, nvme_dir=tmp, hot_window=64, refresh_interval=12, lazy_pass2=True)
+
+        # Single-chunk path (len <= chunk_size)
+        c1 = model.make_cache()
+        r1 = _FakeZP(decision, 0.9 if decision else 0.1)
+        _t, gen1, st1 = generate_loop_hkv(
+            model, None, [int(i % 50) + 1 for i in range(40)], c1,
+            max_tokens=4, chunk_size=128, routing_mode="bandit_rl1", router=r1,
+        )
+        assert r1.calls == 1
+        assert len(gen1) == 4
+        assert st1["routing"]["router_type"] == "zero_probe_24d"
+        assert st1["routing"]["used_pass2"] is decision
+        if not decision:
+            assert st1["cache"]["n_pass2_qsa"] == 0
+            assert st1["cache"]["pass2_nvme_disk_mib"] == 0.0
+        else:
+            assert st1["cache"]["n_pass2_qsa"] == 1
+            assert st1["cache"]["offset"] == 43  # 40 prefill + 3 decode forward steps
+        close_loop_cache(c1)
+
+        # Multi-chunk path (len > chunk_size) -> tests long_ctx_t2_catchup when decision=True
+        c2 = model.make_cache()
+        r2 = _FakeZP(decision, 0.85 if decision else 0.15)
+        _t, gen2, st2 = generate_loop_hkv(
+            model, None, [int(i % 50) + 1 for i in range(200)], c2,
+            max_tokens=3, chunk_size=64, routing_mode="bandit_rl1", router=r2,
+        )
+        assert r2.calls == 1
+        assert len(gen2) == 3
+        assert st2["routing"].get("long_ctx_t2_catchup", False) is decision
+        if not decision:
+            assert st2["cache"]["n_pass2_qsa"] == 0
+        else:
+            assert st2["cache"]["n_pass2_qsa"] == 1
+            assert st2["cache"]["offset"] == 202
+        close_loop_cache(c2)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_bandit_mc_requires_candidates_and_runs():
+    tmp = Path(tempfile.mkdtemp(prefix="test_lhkv_mc_"))
+    try:
+        model = _make_synth_model()
+        attach_loop_hkv(model, nvme_dir=tmp, hot_window=64, refresh_interval=12, lazy_pass2=True)
+        c = model.make_cache()
+        with pytest.raises(ValueError, match="candidate_ids"):
+            generate_loop_hkv(model, None, [1, 2, 3, 4], c, routing_mode="bandit_mc")
+        _t, gen, st = generate_loop_hkv(
+            model, None, [1, 2, 3, 4, 5], c, max_tokens=2, chunk_size=128,
+            routing_mode="bandit_mc", candidate_ids=[10, 11, 12, 13],
+        )
+        assert len(gen) == 2
+        assert st["routing"]["router_type"] == "mc_4way_bandit"
+        close_loop_cache(c)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_offset_mismatch_guard_raises():
+    tmp = Path(tempfile.mkdtemp(prefix="test_lhkv_off_"))
+    try:
+        model = _make_synth_model()
+        attach_loop_hkv(model, nvme_dir=tmp, hot_window=64, refresh_interval=12, lazy_pass2=True)
+        c = model.make_cache()
+        prefill_loop_hkv(model, [1, 2, 3, 4, 5, 6], c, chunk_size=128, use_pass2=False)
+        with pytest.raises(ValueError, match="misaligned"):
+            prefill_loop_hkv(model, [7, 8], c, chunk_size=128, use_pass2=True)
+        close_loop_cache(c)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_lazy_encrypt_fail_closed_and_cli_helper():
+    model = _make_synth_model()
+    with pytest.raises(ValueError, match="fail-closed"):
+        attach_loop_hkv(model, nvme_dir="/tmp/unused_lhkv", encrypt_l4=True, lazy_pass2=True)
+    assert resolve_cli_lazy_pass2("bandit_rl1", encrypt=False) is True
+    assert resolve_cli_lazy_pass2("bandit_rl1", encrypt=True) is False
+    assert resolve_cli_lazy_pass2("always_t2", encrypt=False) is False
+    assert resolve_cli_lazy_pass2("always_t2", encrypt=True) is False
