@@ -59,3 +59,19 @@ def test_mc_4way_router_and_uncertainty_features(profile: str):
 
     with pytest.raises(ValueError, match="at least 2"):
         uncertainty_features_from_logits([1.0])
+
+
+def test_cli_imports_without_mlx():
+    import subprocess
+    import sys
+
+    probe = (
+        "import sys; "
+        "[sys.modules.__setitem__(m, None) for m in ('mlx', 'mlx.core', 'mlx_lm', 'horizonkv', 'palimpsest')]; "
+        "import loop_hkv.cli as cli; "
+        "assert cli.resolve_cli_lazy_pass2('bandit_rl1', False) is True; "
+        "assert cli.resolve_cli_lazy_pass2('bandit_rl1', True) is False; "
+        "print('CLI_NO_MLX_OK')"
+    )
+    proc = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, check=True)
+    assert "CLI_NO_MLX_OK" in proc.stdout

@@ -1,4 +1,4 @@
-"""CLI entrypoint for `loop-hkv`."""
+"""CLI entrypoint for `loop-hkv` (keeps top-level imports MLX-free for --help and info)."""
 from __future__ import annotations
 
 import argparse
@@ -9,10 +9,6 @@ import sys
 import tempfile
 from pathlib import Path
 from typing import Optional
-
-from loop_hkv.attach import attach_loop_hkv
-from loop_hkv.engine import generate_loop_hkv
-from loop_hkv.session import close_loop_cache
 
 
 def resolve_cli_lazy_pass2(mode: str, encrypt: bool) -> bool:
@@ -66,18 +62,31 @@ def main() -> None:
     p_run.add_argument("--router-policy", default="0.02", choices=["0.00", "0.01", "0.02", "0.05"])
     p_run.add_argument("--max-tokens", type=int, default=64)
     p_run.add_argument("--encrypt", action="store_true")
+    p_run.add_argument(
+        "--exact-select",
+        action="store_true",
+        help="Use certified INT8 resident host index for exact decode top-k selection (HorizonKV >=0.5.2)",
+    )
 
     args = ap.parse_args()
     if args.cmd == "info":
-        import horizonkv
         from loop_hkv import __version__
+
+        try:
+            import horizonkv
+
+            hkv_ver: Optional[str] = horizonkv.__version__
+            native_zig: Optional[bool] = horizonkv.native_available()
+        except ImportError:
+            hkv_ver = None
+            native_zig = None
 
         print(
             json.dumps(
                 {
                     "loop_hkv": __version__,
-                    "horizonkv": horizonkv.__version__,
-                    "native_zig": horizonkv.native_available(),
+                    "horizonkv": hkv_ver,
+                    "native_zig": native_zig,
                 },
                 indent=2,
             )
@@ -93,7 +102,10 @@ def main() -> None:
         )
 
     from transformers import AutoTokenizer
+    from loop_hkv.attach import attach_loop_hkv
+    from loop_hkv.engine import generate_loop_hkv
     from loop_hkv.model import load_loop_model
+    from loop_hkv.session import close_loop_cache
 
     model, _cfg, _ple = load_loop_model(model_dir, sidecar, ple_dir)
     tok = AutoTokenizer.from_pretrained(model_dir, local_files_only=True)
@@ -108,6 +120,7 @@ def main() -> None:
             refresh_interval=args.refresh_interval,
             encrypt_l4=args.encrypt,
             lazy_pass2=lazy_pass2,
+            exact_select=args.exact_select,
         )
         caches = model.make_cache()
         ids = tok.encode(args.prompt, add_special_tokens=True)

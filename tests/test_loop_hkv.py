@@ -412,3 +412,62 @@ def test_lazy_encrypt_fail_closed_and_cli_helper():
     assert resolve_cli_lazy_pass2("bandit_rl1", encrypt=True) is False
     assert resolve_cli_lazy_pass2("always_t2", encrypt=False) is False
     assert resolve_cli_lazy_pass2("always_t2", encrypt=True) is False
+
+
+def test_exact_select_propagates_and_lazy_hydrates():
+    from loop_hkv import hydrate_pass2_cache
+
+    tmp = Path(tempfile.mkdtemp(prefix="test_lhkv_exact_"))
+    try:
+        model = _make_synth_model()
+        attach_loop_hkv(
+            model,
+            nvme_dir=tmp,
+            hot_window=64,
+            refresh_interval=12,
+            lazy_pass2=True,
+            exact_select=True,
+        )
+        assert model._loop_hkv_info["exact_select"] is True
+        caches = model.make_cache()
+        assert caches[1].exact_select is True
+        assert caches[3].exact_select is True
+        assert caches[5] is None
+
+        hydrate_pass2_cache(model, caches)
+        assert caches[5] is not None
+        assert caches[5].exact_select is True
+
+        _logits, st = prefill_loop_hkv(model, [int(i % 80) + 1 for i in range(200)], caches, chunk_size=128, use_pass2=True)
+        assert st["offset"] == 200
+        close_loop_cache(caches)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_session_model_fingerprint_enforcement():
+    tmp = Path(tempfile.mkdtemp(prefix="test_lhkv_fp_"))
+    sess_dir = tmp / "session"
+    try:
+        model = _make_synth_model()
+        attach_loop_hkv(model, nvme_dir=tmp / "live", hot_window=64, refresh_interval=12)
+        caches = model.make_cache()
+        prefill_loop_hkv(model, [int(i % 60) + 1 for i in range(160)], caches, chunk_size=128, use_pass2=True)
+        save_loop_session(
+            caches,
+            sess_dir,
+            model_id="synth-loop",
+            n_base=model.n_base_layers,
+            core_start=model.core_start,
+            core_end=model.core_end,
+            model_fingerprint="synth-std-v2",
+        )
+        close_loop_cache(caches)
+
+        ok, _meta = load_loop_session(sess_dir, expected_model_fingerprint="synth-std-v2")
+        close_loop_cache(ok)
+
+        with pytest.raises(ValueError, match="fingerprint"):
+            load_loop_session(sess_dir, expected_model_fingerprint="synth-unc-v2")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)

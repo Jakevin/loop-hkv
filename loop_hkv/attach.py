@@ -57,6 +57,7 @@ def _make_single_qsa_cache(
     refresh_interval: int,
     async_prefetch: bool,
     session_cipher: Optional[Any],
+    exact_select: bool = False,
 ) -> HorizonQwen4LayerCache:
     dp = (Path(disk_dir) / f"L{slot:02d}") if disk_dir is not None else None
     phase_j = (exec_rank * max(1, int(refresh_interval))) // max(1, n_qsa)
@@ -73,6 +74,7 @@ def _make_single_qsa_cache(
         async_prefetch=async_prefetch,
         _session_cipher=session_cipher,
         _layer_cipher=session_cipher.for_layer(slot) if session_cipher is not None else None,
+        exact_select=exact_select,
     )
 
 
@@ -86,6 +88,7 @@ def make_loop_horizonkv_cache(
     encrypt_l4: bool = False,
     encryption_key: Optional[bytes | bytearray | memoryview | str] = None,
     lazy_pass2: bool = False,
+    exact_select: bool = False,
 ) -> list[Any]:
     """Create a 48-slot Loop-HKV cache list (`0..39` base + `40..47` Pass-2).
 
@@ -130,6 +133,7 @@ def make_loop_horizonkv_cache(
                     refresh_interval=refresh_interval,
                     async_prefetch=async_prefetch,
                     session_cipher=sc,
+                    exact_select=exact_select,
                 )
             else:
                 caches[lid] = ArraysCache(2 if getattr(lyr, "ple", None) is None else 4)
@@ -150,6 +154,7 @@ def make_loop_horizonkv_cache(
                         refresh_interval=refresh_interval,
                         async_prefetch=async_prefetch,
                         session_cipher=sc,
+                        exact_select=exact_select,
                     )
                 else:
                     base_lyr = base_layers[lid]
@@ -173,6 +178,7 @@ def hydrate_pass2_cache(
     hot_window: Optional[int] = None,
     refresh_interval: Optional[int] = None,
     async_prefetch: bool = True,
+    exact_select: Optional[bool] = None,
 ) -> list[Any]:
     """Lazily allocate Pass-2 cache slots (`core_start..core_end-1`) when T2 is triggered."""
     info = getattr(model, "_loop_hkv_info", {})
@@ -184,6 +190,7 @@ def hydrate_pass2_cache(
     args = model.args.text
     eff_hw = int(info.get("hot_window", 512) if hot_window is None else hot_window)
     eff_ri = int(info.get("refresh_interval", 16) if refresh_interval is None else refresh_interval)
+    eff_exact = bool(info.get("exact_select", False) if exact_select is None else exact_select)
 
     # Inherit session disk_dir from the first disk-backed base QSA cache if not passed
     dp_root: Optional[Path] = Path(disk_dir) if disk_dir is not None else None
@@ -214,6 +221,7 @@ def hydrate_pass2_cache(
                 refresh_interval=eff_ri,
                 async_prefetch=async_prefetch,
                 session_cipher=None,
+                exact_select=eff_exact,
             )
         else:
             caches[slot] = ArraysCache(2 if getattr(base_layers[lid], "ple", None) is None else 4)
@@ -230,6 +238,7 @@ def attach_loop_hkv(
     encrypt_l4: bool = False,
     encryption_key: Optional[bytes | bytearray | memoryview | str] = None,
     lazy_pass2: bool = False,
+    exact_select: bool = False,
 ) -> LoopMiMiMoModel:
     """Wrap ALL 12 QSA full-attention layers (`10 base + 2 Pass-2`) with HorizonQwen4Attention.
 
@@ -280,6 +289,7 @@ def attach_loop_hkv(
             encrypt_l4=bool(encrypt_l4 or encryption_key is not None),
             encryption_key=norm_key,
             lazy_pass2=lazy_pass2,
+            exact_select=exact_select,
         )
 
     model.make_cache = _make_cache
@@ -293,5 +303,6 @@ def attach_loop_hkv(
         "async_prefetch": bool(async_prefetch),
         "encrypt_l4": bool(encrypt_l4 or encryption_key is not None),
         "lazy_pass2": bool(lazy_pass2),
+        "exact_select": bool(exact_select),
     }
     return model

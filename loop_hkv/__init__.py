@@ -4,7 +4,7 @@ from __future__ import annotations
 import importlib
 from typing import Any
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 
 _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "attach_loop_hkv": ("loop_hkv.attach", "attach_loop_hkv"),

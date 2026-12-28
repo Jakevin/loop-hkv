@@ -118,7 +118,7 @@ def _stock_kv_bytes(caches: list[Any]) -> dict[str, float]:
     }
 
 
-def run_test_a_parity(model: Any, tok: Any, nvme_root: Path, hot_window: int, refresh_interval: int) -> dict[str, Any]:
+def run_test_a_parity(model: Any, tok: Any, nvme_root: Path, hot_window: int, refresh_interval: int, exact_select: bool = False) -> dict[str, Any]:
     print("\n=== Test A: 2K NIAH Parity (Stock 48L KVCache vs Loop-HKV) ===", flush=True)
     prompt_ids, passkey = build_niah_prompt(tok, target_tokens=2048, passkey="741925", depth_frac=0.35)
     print(f"Prompt tokens: {len(prompt_ids)} | passkey={passkey}", flush=True)
@@ -156,6 +156,7 @@ def run_test_a_parity(model: Any, tok: Any, nvme_root: Path, hot_window: int, re
         hot_window=hot_window,
         refresh_interval=refresh_interval,
         async_prefetch=True,
+        exact_select=exact_select,
     )
     exec_order = [(k, lid, slot) for (k, lid, slot, _) in iter_all_qsa_layers(model)]
     print(f"Attached Loop-HKV: {model._loop_hkv_info}", flush=True)
@@ -221,6 +222,7 @@ def run_test_b_scaling(
     hot_window: int,
     refresh_interval: int,
     max_prefill_s_for_128k: float = 240.0,
+    exact_select: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
     print("\n=== Test B: Long-Context Scaling (8K / 32K / 64K / optional 128K) ===", flush=True)
     attach_loop_hkv(
@@ -229,6 +231,7 @@ def run_test_b_scaling(
         hot_window=hot_window,
         refresh_interval=refresh_interval,
         async_prefetch=True,
+        exact_select=exact_select,
     )
     passkeys = {8192: "392814", 32768: "584209", 65536: "816347", 131072: "249518"}
     rows: list[dict[str, Any]] = []
@@ -383,7 +386,7 @@ def run_test_c_encrypted_resume(model: Any, tok: Any, meta: dict[str, Any]) -> d
     return res
 
 
-def run_test_d_bandit_lazy(model: Any, tok: Any, nvme_root: Path, hot_window: int, refresh_interval: int) -> dict[str, Any]:
+def run_test_d_bandit_lazy(model: Any, tok: Any, nvme_root: Path, hot_window: int, refresh_interval: int, exact_select: bool = False) -> dict[str, Any]:
     print("\n=== Test D: Dynamic Bandit RL-1 / Margin Routing + lazy_pass2=True ===", flush=True)
     attach_loop_hkv(
         model,
@@ -392,6 +395,7 @@ def run_test_d_bandit_lazy(model: Any, tok: Any, nvme_root: Path, hot_window: in
         refresh_interval=refresh_interval,
         async_prefetch=True,
         lazy_pass2=True,
+        exact_select=exact_select,
     )
     # Build two prompts: 1 easy high-margin factual completion, 1 ambiguous hard multi-step prompt
     easy_prompt = "The capital city of France is"
@@ -446,12 +450,32 @@ def run_test_d_bandit_lazy(model: Any, tok: Any, nvme_root: Path, hot_window: in
 
 def main() -> None:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--model-dir", default=None, help="Backbone dir (or env LOOP_HKV_MODEL_DIR)")
+    ap.add_argument("--sidecar", default=None, help="Pass-2 BF16 sidecar (or env LOOP_HKV_SIDECAR_PATH)")
+    ap.add_argument("--ple-dir", default=None, help="BF16 PLE shards dir (or env LOOP_HKV_PLE_DIR)")
     ap.add_argument("--lengths", default="8192,32768,65536,131072", help="Comma-separated target lengths for Test B")
     ap.add_argument("--hot-window", type=int, default=512)
     ap.add_argument("--refresh-interval", type=int, default=16)
+    ap.add_argument("--exact-select", action="store_true", help="Enable HorizonKV >=0.5.2 certified INT8 exact decode selection")
     ap.add_argument("--max-prefill-s-128k", type=float, default=240.0)
     ap.add_argument("--nvme-root", default=None)
     args = ap.parse_args()
+
+    model_dir = Path(args.model_dir) if args.model_dir else DEFAULT_COMPACT_MODEL
+    sidecar_path = Path(args.sidecar) if args.sidecar else DEFAULT_SIDECAR_V2
+    ple_dir = Path(args.ple_dir) if args.ple_dir else DEFAULT_PLE_BF16_DIR
+    missing = [
+        name
+        for name, val in (
+            ("--model-dir / LOOP_HKV_MODEL_DIR", model_dir),
+            ("--sidecar / LOOP_HKV_SIDECAR_PATH", sidecar_path),
+            ("--ple-dir / LOOP_HKV_PLE_DIR", ple_dir),
+        )
+        if val is None
+    ]
+    if missing:
+        raise SystemExit("Error: Missing required path(s): " + ", ".join(missing))
+    assert model_dir is not None and sidecar_path is not None and ple_dir is not None
 
     lengths = [int(x.strip()) for x in args.lengths.split(",") if x.strip()]
     RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -470,13 +494,13 @@ def main() -> None:
     try:
         t0 = time.perf_counter()
         model, _cfg, _ple = load_loop_model(
-            model_dir=DEFAULT_COMPACT_MODEL,
-            sidecar_path=DEFAULT_SIDECAR_V2,
-            ple_bf16_dir=DEFAULT_PLE_BF16_DIR,
+            model_dir=model_dir,
+            sidecar_path=sidecar_path,
+            ple_bf16_dir=ple_dir,
             io_mode="pread16_cached",
             cache_mb=0,
         )
-        tok = AutoTokenizer.from_pretrained(str(DEFAULT_COMPACT_MODEL), local_files_only=True)
+        tok = AutoTokenizer.from_pretrained(str(model_dir), local_files_only=True)
         load_s = time.perf_counter() - t0
         print(f"Model loaded in {load_s:.2f}s | active={mx.get_active_memory()/1e9:.2f}G", flush=True)
 
@@ -484,24 +508,28 @@ def main() -> None:
             "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
             "machine": platform.machine(),
             "platform": platform.platform(),
-            "model_dir": str(DEFAULT_COMPACT_MODEL),
-            "sidecar": str(DEFAULT_SIDECAR_V2),
-            "ple_dir": str(DEFAULT_PLE_BF16_DIR),
+            "model_dir": str(model_dir),
+            "sidecar": str(sidecar_path),
+            "ple_dir": str(ple_dir),
             "config": {
                 "hot_window": args.hot_window,
                 "refresh_interval": args.refresh_interval,
+                "exact_select": bool(args.exact_select),
                 "lengths": lengths,
                 "model_load_s": round(load_s, 2),
                 "model_active_gb": round(mx.get_active_memory() / 1e9, 3),
             },
         }
 
-        receipt["test_a_parity_2k"] = run_test_a_parity(model, tok, nvme_root, args.hot_window, args.refresh_interval)
+        receipt["test_a_parity_2k"] = run_test_a_parity(
+            model, tok, nvme_root, args.hot_window, args.refresh_interval, exact_select=args.exact_select
+        )
         RESULTS_PATH.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
 
         rows, saved_32k = run_test_b_scaling(
             model, tok, nvme_root, lengths, args.hot_window, args.refresh_interval,
-            max_prefill_s_for_128k=args.max_prefill_s_128k,
+            max_prefill_s_for_128k=args.max_prefill_s_for_128k,
+            exact_select=args.exact_select,
         )
         receipt["test_b_scaling"] = rows
         RESULTS_PATH.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
@@ -510,7 +538,9 @@ def main() -> None:
             receipt["test_c_encrypted_resume_32k"] = run_test_c_encrypted_resume(model, tok, saved_32k)
             RESULTS_PATH.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
 
-        receipt["test_d_bandit_lazy_pass2"] = run_test_d_bandit_lazy(model, tok, nvme_root, args.hot_window, args.refresh_interval)
+        receipt["test_d_bandit_lazy_pass2"] = run_test_d_bandit_lazy(
+            model, tok, nvme_root, args.hot_window, args.refresh_interval, exact_select=args.exact_select
+        )
         RESULTS_PATH.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
 
         print(f"\n=== ALL BENCHMARKS COMPLETE -> {RESULTS_PATH} ===", flush=True)

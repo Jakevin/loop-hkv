@@ -2,7 +2,7 @@
 
 **Loop-aware HorizonKV (NVMe L4 KV paging + AES-256-GCM session persistence + calibrated Zero-Probe 24D dynamic depth routing) for 48L `Qwen4-35B-A3B-loop-MiMiMo` (`Speed-D3 v2` + `0-RAM BF16 PLE streaming`) on Apple Silicon.**
 
-Built directly on top of the MIT-licensed [`ashhart/HKV`](https://github.com/ashhart/HKV) (`horizonkv v0.5.1`) engine — reusing its QSA NVMe L4 paging, INT8 block quantization, SHA-256 session manifests, AES-256-GCM AEAD encryption, and crypto-shredding with zero reinvented wheel.
+Built directly on top of the MIT-licensed [`ashhart/HKV`](https://github.com/ashhart/HKV) (`horizonkv v0.7.0`) engine — reusing its QSA NVMe L4 paging, INT8 block quantization, opt-in `exact_select=True` certified decode top-k index (`v0.5.2`), prefetch-safe saves & generation GC (`v0.5.3`), `model_fingerprint` session verification (`v0.5.4`), SHA-256 session manifests, AES-256-GCM AEAD encryption, and crypto-shredding with zero reinvented wheel.
 
 ---
 
@@ -43,11 +43,12 @@ Hyper-Connection Mixer + Logits
 - **`bandit_margin`**: Uncalibrated top-1/top-2 probability margin heuristic using `mx.topk(..., 16)` (not `mx.sort` over 248K vocab).
 - **`always_t1` / `always_t2`**: Fixed 40L or 48L depth.
 
-### Key Safety & Reliability Features (`v0.1.1`)
+### Key Safety & Reliability Features (`v0.1.2`)
 
+- **HorizonKV `v0.7.0` integration**: Exposes opt-in `exact_select=True` / `--exact-select` (certified INT8 host index restoring exact decode top-k recall at 128K+), forwards `model_fingerprint` / `expected_model_fingerprint` on session save/load, and inherits `v0.5.3` prefetch-safe saves and reader-aware generation GC.
 - **Unified 12-layer execution-order phasing**: Staggers `refresh_phase` and `flush_phase` across all **10 base + 2 Pass-2 = 12 QSA** layers in **TRUE forward execution order** (`base 3,7,11,15,19,23 → pass2 19(slot 43),23(slot 47) → base 27,31,35,39`) at attach time and after session reload.
 - **Pass-2 / Base QSA offset mismatch guard**: `forward_pass2_and_tail` raises `ValueError` if Pass-2 cache offset disagrees with Base QSA cache offset (prevents silent RoPE corruption if T2 is invoked after T1 prefill without catch-up).
-- **Fail-closed encryption guard**: `attach_loop_hkv(..., lazy_pass2=True, encrypt_l4=True)` raises `ValueError` so lazy Pass-2 slots can never hydrate unencrypted. In the CLI, `--encrypt` automatically disables `lazy_pass2` with a notice on stderr and always cleans up temporary NVMe directories on exit.
+- **Fail-closed encryption & MLX-free CLI entrypoint**: `attach_loop_hkv(..., lazy_pass2=True, encrypt_l4=True)` raises `ValueError` so lazy Pass-2 slots can never hydrate unencrypted. In the CLI, `--encrypt` automatically disables `lazy_pass2` with a notice on stderr, cleans up temporary NVMe directories on exit, and defers MLX imports so `loop-hkv --help` and `loop-hkv info` work on Linux CI without MLX.
 - **Known limitation**: `loop_meta.json` sits outside `ashhart/HKV`'s SHA-256 manifest/AEAD envelope (tampering can only reorder phase staggering, not alter KV contents).
 
 ---
@@ -99,6 +100,7 @@ loop-hkv run \
 ### Python API
 
 ```python
+import os
 from horizonkv.crypto import generate_l4_key
 from transformers import AutoTokenizer
 from loop_hkv import (
@@ -111,6 +113,7 @@ from loop_hkv import (
     save_loop_session,
 )
 
+model_dir = os.environ["LOOP_HKV_MODEL_DIR"]
 model, _cfg, _ple = load_loop_model()  # reads LOOP_HKV_* env vars (or pass paths explicitly)
 tok = AutoTokenizer.from_pretrained(model_dir, local_files_only=True)
 
@@ -123,18 +126,25 @@ attach_loop_hkv(
     refresh_interval=16,
     encrypt_l4=True,
     encryption_key=key,
+    exact_select=True,  # opt-in exact 128K+ decode top-k recall (HKV >=0.5.2)
 )
 
 # 2. Prefill & save encrypted 48-slot session
 caches = model.make_cache()
 ids = tok.encode("Long document...", add_special_tokens=True)
 prefill_loop_hkv(model, ids, caches, chunk_size=1024, use_pass2=True)
-save_loop_session(caches, "/path/to/session_enc", encryption_key=key)
+save_loop_session(
+    caches,
+    "/path/to/session_enc",
+    model_fingerprint="qwen4-35b-loop-mimimo-std-v2",
+    encryption_key=key,
+)
 close_loop_cache(caches)  # closes FDs & crypto-shreds ephemeral session key
 
-# 3. Reload immutably (restores execution-order staggered phasing)
+# 3. Reload immutably (restores execution-order staggered phasing & verifies fingerprint)
 reloaded, loop_meta = load_loop_session(
     "/path/to/session_enc",
+    expected_model_fingerprint="qwen4-35b-loop-mimimo-std-v2",
     encryption_key=key,
     require_encryption=True,
 )
@@ -145,7 +155,7 @@ close_loop_cache(reloaded)
 
 ## Verified Hardware Benchmarks (Apple M4 Pro 64 GB)
 
-Measured on `48L Qwen4-35B-A3B-loop-MiMiMo` (`Speed-D3 v2` MLX + `0-RAM BF16 PLE streaming`), `model_load_s = 4.77s`, `model_active_gb = 16.131 GB`, `hot_window = 512`, `refresh_interval = 16`, `horizonkv 0.5.1` (`native_zig = false`).
+Measured on `48L Qwen4-35B-A3B-loop-MiMiMo` (`Speed-D3 v2` MLX + `0-RAM BF16 PLE streaming`), `model_load_s = 4.77s`, `model_active_gb = 16.131 GB`, `hot_window = 512`, `refresh_interval = 16`, recorded with `horizonkv 0.5.1` (`native_zig = false`; `v0.7.0` keeps the same default path unless `exact_select=True` is enabled).
 
 Raw receipts:
 - [`benchmarks/results/loop_hkv_bench_receipt.json`](benchmarks/results/loop_hkv_bench_receipt.json)
@@ -246,4 +256,4 @@ Covers:
 ## Attribution & License
 
 - MIT License — see [`LICENSE`](LICENSE).
-- Built on [`ashhart/HKV`](https://github.com/ashhart/HKV) (`HorizonKV v0.5.1`), `Copyright (c) 2026 Ash Hart` (MIT License), referenced as a git submodule under `third_party/HKV`.
+- Built on [`ashhart/HKV`](https://github.com/ashhart/HKV) (`HorizonKV v0.7.0`), `Copyright (c) 2026 Ash Hart` (MIT License), referenced as a git submodule under `third_party/HKV`.

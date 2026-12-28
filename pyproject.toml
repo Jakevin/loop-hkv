@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "loop-hkv"
-version = "0.1.1"
+version = "0.1.2"
 description = "HorizonKV NVMe Direct-I/O L4 extension for 48L Qwen4-35B-A3B-loop-MiMiMo (Speed-D3 v2 + 0-RAM PLE + Zero-Probe 24D dynamic depth routing)."
 readme = "README.md"
 license = "MIT"

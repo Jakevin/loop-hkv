@@ -149,6 +149,7 @@ def save_loop_session(
     core_start: int = 16,
     core_end: int = 24,
     mode: str = "t2",
+    model_fingerprint: Optional[str | dict[str, Any]] = None,
     encryption_key: Optional[bytes | bytearray | memoryview | str] = None,
 ) -> Path:
     """Persist a 48-slot (or 40-slot T1) Loop-HKV NVMe session atomically (optional AES-256-GCM)."""
@@ -160,6 +161,7 @@ def save_loop_session(
         active,
         sdir,
         model_id=model_id,
+        model_fingerprint=model_fingerprint,
         encryption_key=encryption_key,
     )
     loop_meta = {
@@ -182,6 +184,7 @@ def load_loop_session(
     *,
     refresh_interval: Optional[int] = None,
     expected_model_id: Optional[str] = None,
+    expected_model_fingerprint: Optional[str | dict[str, Any]] = None,
     async_prefetch: bool = True,
     encryption_key: Optional[bytes | bytearray | memoryview | str] = None,
     require_encryption: bool = False,
@@ -199,6 +202,7 @@ def load_loop_session(
         sdir,
         refresh_interval=refresh_interval,
         expected_model_id=expected_model_id,
+        expected_model_fingerprint=expected_model_fingerprint,
         async_prefetch=async_prefetch,
         encryption_key=encryption_key,
         require_encryption=require_encryption,
