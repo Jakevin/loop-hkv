@@ -2,7 +2,7 @@
 
 **Loop-aware HorizonKV (NVMe L4 KV paging + AES-256-GCM session persistence + calibrated Zero-Probe 24D dynamic depth routing) for 48L `Qwen4-35B-A3B-loop-MiMiMo` (`Speed-D3 v2` + `0-RAM BF16 PLE streaming`) on Apple Silicon.**
 
-Built directly on top of the MIT-licensed [`ashhart/HKV`](https://github.com/ashhart/HKV) (`horizonkv v0.7.0`) engine — reusing its QSA NVMe L4 paging, INT8 block quantization, opt-in `exact_select=True` certified decode top-k index (`v0.5.2`), prefetch-safe saves & generation GC (`v0.5.3`), `model_fingerprint` session verification (`v0.5.4`), SHA-256 session manifests, AES-256-GCM AEAD encryption, and crypto-shredding with zero reinvented wheel.
+Built directly on top of the MIT-licensed [`ashhart/HKV`](https://github.com/ashhart/HKV) (`horizonkv v0.8.0`, including our merged upstream PR [`ashhart/HKV#35`](https://github.com/ashhart/HKV/pull/35)) engine — reusing its QSA NVMe L4 paging, INT8 block quantization, opt-in `exact_select=True` certified decode top-k index (`v0.5.2`), prefetch-safe saves & generation GC (`v0.5.3`), `model_fingerprint` session verification (`v0.5.4`), native `flush_phase`/`refresh_phase` session preservation & `.state` property (`v0.8.0`), SHA-256 session manifests, AES-256-GCM AEAD encryption, and crypto-shredding with zero reinvented wheel.
 
 ---
 
@@ -43,9 +43,9 @@ Hyper-Connection Mixer + Logits
 - **`bandit_margin`**: Uncalibrated top-1/top-2 probability margin heuristic using `mx.topk(..., 16)` (not `mx.sort` over 248K vocab).
 - **`always_t1` / `always_t2`**: Fixed 40L or 48L depth.
 
-### Key Safety & Reliability Features (`v0.1.2`)
+### Key Safety & Reliability Features (`v0.1.3`)
 
-- **HorizonKV `v0.7.0` integration**: Exposes opt-in `exact_select=True` / `--exact-select` (certified INT8 host index restoring exact decode top-k recall at 128K+), forwards `model_fingerprint` / `expected_model_fingerprint` on session save/load, and inherits `v0.5.3` prefetch-safe saves and reader-aware generation GC.
+- **HorizonKV `v0.8.0` integration (upstream PR [#35](https://github.com/ashhart/HKV/pull/35) merged)**: Uses upstream native `HorizonQwen4LayerCache.state` and native `flush_phase`/`refresh_phase` preservation on session reload (removing downstream monkey-patching and post-reload phase restaggering), plus opt-in `exact_select=True` / `--exact-select`, `model_fingerprint` / `expected_model_fingerprint`, prefetch-safe saves, and reader-aware generation GC.
 - **Unified 12-layer execution-order phasing**: Staggers `refresh_phase` and `flush_phase` across all **10 base + 2 Pass-2 = 12 QSA** layers in **TRUE forward execution order** (`base 3,7,11,15,19,23 → pass2 19(slot 43),23(slot 47) → base 27,31,35,39`) at attach time and after session reload.
 - **Pass-2 / Base QSA offset mismatch guard**: `forward_pass2_and_tail` raises `ValueError` if Pass-2 cache offset disagrees with Base QSA cache offset (prevents silent RoPE corruption if T2 is invoked after T1 prefill without catch-up).
 - **Fail-closed encryption & MLX-free CLI entrypoint**: `attach_loop_hkv(..., lazy_pass2=True, encrypt_l4=True)` raises `ValueError` so lazy Pass-2 slots can never hydrate unencrypted. In the CLI, `--encrypt` automatically disables `lazy_pass2` with a notice on stderr, cleans up temporary NVMe directories on exit, and defers MLX imports so `loop-hkv --help` and `loop-hkv info` work on Linux CI without MLX.
@@ -256,4 +256,4 @@ Covers:
 ## Attribution & License
 
 - MIT License — see [`LICENSE`](LICENSE).
-- Built on [`ashhart/HKV`](https://github.com/ashhart/HKV) (`HorizonKV v0.7.0`), `Copyright (c) 2026 Ash Hart` (MIT License), referenced as a git submodule under `third_party/HKV`.
+- Built on [`ashhart/HKV`](https://github.com/ashhart/HKV) (`HorizonKV v0.8.0`), `Copyright (c) 2026 Ash Hart` (MIT License), referenced as a git submodule under `third_party/HKV`.

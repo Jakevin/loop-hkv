@@ -19,31 +19,14 @@ from loop_hkv.model import LoopMiMiMoModel, iter_all_qsa_layers
 
 
 def ensure_qwen4_cache_compat() -> None:
-    """Ensure HorizonQwen4LayerCache exposes mlx_lm cache protocol properties."""
+    """No-op on HorizonKV >=0.8.0 (PR ashhart/HKV#35 added native `.state` on HorizonQwen4LayerCache).
+
+    Retained for backwards compatibility with callers importing this helper.
+    """
     if not hasattr(HorizonQwen4LayerCache, "state"):
-        HorizonQwen4LayerCache.state = property(
-            lambda self: [
-                x
-                for x in (
-                    self.hot_k,
-                    self.hot_v,
-                    self.kv_tail_k,
-                    self.kv_tail_v,
-                    self.idx_tail,
-                    self._dec_k,
-                    self._dec_v,
-                )
-                if x is not None
-            ]
+        raise RuntimeError(
+            "HorizonQwen4LayerCache is missing native `.state`; upgrade third_party/HKV to >=v0.8.0."
         )
-    if not hasattr(HorizonQwen4LayerCache, "nbytes"):
-        HorizonQwen4LayerCache.nbytes = property(lambda self: self.gpu_kv_bytes())
-    if not hasattr(HorizonQwen4LayerCache, "size"):
-        HorizonQwen4LayerCache.size = lambda self: int(self.offset)
-    if not hasattr(HorizonQwen4LayerCache, "empty"):
-        HorizonQwen4LayerCache.empty = lambda self: self.offset == 0
-    if not hasattr(HorizonQwen4LayerCache, "is_trimmable"):
-        HorizonQwen4LayerCache.is_trimmable = lambda self: False
 
 
 def _make_single_qsa_cache(

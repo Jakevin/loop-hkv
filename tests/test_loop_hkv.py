@@ -300,6 +300,18 @@ def test_save_load_session_roundtrip(encrypted: bool):
                 sc.for_layer(1).encrypt_record("kv", 0, b"x" * 16)
         else:
             close_loop_cache(reloaded)
+
+        # Verify upstream HorizonKV >=0.8.0 rescales refresh_phase by preserved execution rank (flush_phase)
+        rescaled, _ = load_loop_session(
+            sess_dir,
+            refresh_interval=24,
+            expected_model_id="synth-loop",
+            encryption_key=key,
+            require_encryption=encrypted,
+        )
+        assert [rescaled[s].flush_phase for s in (1, 5, 3)] == [0, 1, 2]
+        assert [rescaled[s].refresh_phase for s in (1, 5, 3)] == [0, 8, 16]
+        close_loop_cache(rescaled)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

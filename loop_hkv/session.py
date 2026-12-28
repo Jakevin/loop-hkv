@@ -16,27 +16,6 @@ from palimpsest.mlx_x0.qwen4_hkv import (
 )
 
 
-def _exec_order_qsa_slots(n_base: int, core_start: int, core_end: int, caches: list[Any]) -> list[int]:
-    """Return active HorizonQwen4LayerCache slot indices in TRUE forward execution order."""
-    pre = [i for i in range(core_end) if i < len(caches) and isinstance(caches[i], HorizonQwen4LayerCache)]
-    p2 = [i for i in range(n_base, len(caches)) if isinstance(caches[i], HorizonQwen4LayerCache)]
-    post = [i for i in range(core_end, n_base) if i < len(caches) and isinstance(caches[i], HorizonQwen4LayerCache)]
-    return pre + p2 + post
-
-
-def _restagger_phases_exec_order(caches: list[Any], n_base: int, core_start: int, core_end: int) -> None:
-    """Re-assign staggered refresh_phase / flush_phase in TRUE forward execution order after reload."""
-    slots = _exec_order_qsa_slots(n_base, core_start, core_end, caches)
-    n_qsa = len(slots)
-    if n_qsa <= 1:
-        return
-    for rank, slot in enumerate(slots):
-        c = caches[slot]
-        ri = max(1, int(c.refresh_interval))
-        c.refresh_phase = (rank * ri) // n_qsa
-        c.flush_phase = rank
-
-
 def loop_cache_stats(caches: list[Any], *, n_base: int = 40) -> dict[str, Any]:
     """Exact honest telemetry split by Base QSA (10L), Pass-2 QSA (2L), and GDN linear states."""
     base_hot = 0
@@ -189,7 +168,7 @@ def load_loop_session(
     encryption_key: Optional[bytes | bytearray | memoryview | str] = None,
     require_encryption: bool = False,
 ) -> tuple[list[Any], dict[str, Any]]:
-    """Reload a persisted Loop-HKV session immutably and restore execution-order staggered phasing."""
+    """Reload a persisted Loop-HKV session immutably (phases preserved natively by HorizonKV >=0.8.0)."""
     sdir = Path(session_dir)
     lm_path = sdir / "loop_meta.json"
     loop_meta = json.loads(lm_path.read_text(encoding="utf-8")) if lm_path.exists() else {
@@ -207,10 +186,6 @@ def load_loop_session(
         encryption_key=encryption_key,
         require_encryption=require_encryption,
     )
-    n_base = int(loop_meta["n_base"])
-    cs = int(loop_meta["core_start"])
-    ce = int(loop_meta["core_end"])
-    _restagger_phases_exec_order(caches, n_base=n_base, core_start=cs, core_end=ce)
     return caches, loop_meta
 
 
